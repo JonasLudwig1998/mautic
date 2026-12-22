@@ -24,7 +24,6 @@ final class JumpToActionTest extends MauticMysqlTestCase
         $contact = new Lead();
         $contact->setEmail('loop@expe.rt');
         $contact->setDateIdentified(new \DateTime());
-        $contact->setLastActive(new \DateTime());
 
         $tag = new Tag();
         $tag->setTag('VisitedPageA');
@@ -87,6 +86,7 @@ final class JumpToActionTest extends MauticMysqlTestCase
         $this->em->persist($campaignMember);
         $this->em->persist($tag);
         $this->em->flush();
+        $this->getService(LeadRepository::class)->overwriteLastActive($contact->getId(), new \DateTime());
 
         $jumpTo->setProperties(['jumpToEvent' => $addTag->getId()]);
 

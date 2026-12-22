@@ -215,11 +215,13 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     private $eventLog;
 
     /**
+     * Only LeadRepository::updateLastActive() and LeadRepository::overwriteLastActive() write this column.
+     *
      * @var \DateTimeInterface
      */
     #[Groups(['contact:read'])]
-    #[ORM\Column(name: 'last_active', type: 'datetime', nullable: true)]
-    private $lastActive;
+    #[ORM\Column(name: 'last_active', type: 'datetime', nullable: true, updatable: false)]
+    private $lastActive; // @phpstan-ignore property.onlyRead (Doctrine and LeadRepository write it through the class metadata)
 
     /**
      * @var array
@@ -1115,12 +1117,6 @@ class Lead extends FormEntity implements CustomFieldEntityInterface, IdentifierF
     public function getLastActive()
     {
         return $this->lastActive;
-    }
-
-    public function setLastActive(?\DateTimeInterface $lastActive): void
-    {
-        $this->changes['dateLastActive'] = [$this->lastActive, $lastActive];
-        $this->lastActive                = $lastActive;
     }
 
     public function setAvailableSocialFields(array $availableSocialFields): void

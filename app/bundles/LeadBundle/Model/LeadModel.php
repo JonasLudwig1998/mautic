@@ -1223,9 +1223,9 @@ class LeadModel extends FormModel
         }
         unset($fieldData['dateModified']);
 
+        $lastActive = null;
         if (!empty($fields['lastActive']) && !empty($data[$fields['lastActive']])) {
-            $lastActive = new DateTimeHelper($data[$fields['lastActive']]);
-            $lead->setLastActive($lastActive->getUtcDateTime());
+            $lastActive = new DateTimeHelper($data[$fields['lastActive']])->getUtcDateTime();
         }
         unset($fieldData['lastActive']);
 
@@ -1464,6 +1464,10 @@ class LeadModel extends FormModel
             ));
             $this->saveEntity($lead);
 
+            if (null !== $lastActive) {
+                $this->leadRepository->overwriteLastActive($lead->getId(), $lastActive);
+            }
+
             if (null !== $list) {
                 $this->addToLists($lead, [$list]);
             }
@@ -1598,11 +1602,12 @@ class LeadModel extends FormModel
 
         // add the lead
         $utmTags->setLead($lead);
-        if ($updateLastActive) {
-            $lead->setLastActive($lastActive);
-        }
 
         $this->setUtmTags($lead, $utmTags);
+
+        if ($updateLastActive) {
+            $this->leadRepository->overwriteLastActive($lead->getId(), $lastActive);
+        }
     }
 
     /**

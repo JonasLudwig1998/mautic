@@ -10,11 +10,13 @@ use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\Expression\CompositeExpression;
 use Doctrine\DBAL\Query\QueryBuilder;
+use Doctrine\DBAL\Types\Types;
 use Mautic\CoreBundle\Doctrine\Query\QueryBuilder as TrackingQueryBuilder;
 use Mautic\CoreBundle\Entity\CommonRepository;
 use Mautic\CoreBundle\Helper\DateTimeHelper;
 use Mautic\CoreBundle\Helper\SearchStringHelper;
 use Mautic\LeadBundle\Controller\ListController;
+use Mautic\LeadBundle\Event\ContactActivityEvent;
 use Mautic\LeadBundle\Event\LeadBuildSearchEvent;
 use Mautic\LeadBundle\Segment\OperatorOptions;
 use Mautic\LeadBundle\Segment\Query\QueryBuilder as SegmentQueryBuilder;
@@ -1124,7 +1126,8 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
     }
 
     /**
-     * Updates lead's lastActive with now date/time.
+     * Records an activity of the contact (now by default) and dispatches ContactActivityEvent if the last active date changed.
+     * Inside an already open transaction, the row stays locked and the event is dispatched before that transaction commits.
      */
     public function updateLastActive(?int $leadId, ?\DateTimeInterface $lastActiveDate = null): void
     {
@@ -1134,10 +1137,86 @@ final class LeadRepository extends CommonRepository implements CustomFieldReposi
             return;
         }
 
-        $dt     = new DateTimeHelper($lastActiveDate ?? '');
-        $fields = ['last_active' => $dt->toUtcString()];
+        $lastActive = new DateTimeHelper($lastActiveDate ?? '')->toUtcString();
 
-        $this->getEntityManager()->getConnection()->update(MAUTIC_TABLE_PREFIX.'leads', $fields, ['id' => $leadId]);
+        if (!$this->dispatcher->hasListeners(ContactActivityEvent::class)) {
+            $this->writeLastActive($leadId, $lastActive);
+
+            return;
+        }
+
+        // The previous date is read and locked first, so concurrent activities report the date that their update replaced.
+        [$previous, $updated] = $this->getEntityManager()->getConnection()->transactional(fn (): array => [
+            $this->fetchLastActiveForUpdate($leadId),
+            $this->writeLastActive($leadId, $lastActive),
+        ]);
+
+        if ($updated) {
+            $this->dispatchContactActivityEvent($leadId, $lastActive, $previous);
+        }
+    }
+
+    /**
+     * Changes the last active date without an activity, for example on import, API request or merge.
+     */
+    public function overwriteLastActive(?int $leadId, \DateTimeInterface $lastActiveDate): void
+    {
+        if ($leadId) {
+            $this->writeLastActive($leadId, new DateTimeHelper($lastActiveDate)->toUtcString());
+        }
+    }
+
+    private function fetchLastActiveForUpdate(int $leadId): ?string
+    {
+        $lastActive = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT last_active FROM '.MAUTIC_TABLE_PREFIX.'leads WHERE id = ? FOR UPDATE',
+            [$leadId]
+        );
+
+        return false === $lastActive ? null : $lastActive;
+    }
+
+    private function dispatchContactActivityEvent(int $leadId, string $lastActive, ?string $previous): void
+    {
+        $utc = new \DateTimeZone('UTC');
+
+        $this->dispatcher->dispatch(new ContactActivityEvent(
+            $leadId,
+            new \DateTimeImmutable($lastActive, $utc),
+            null === $previous ? null : new \DateTimeImmutable($previous, $utc)
+        ));
+    }
+
+    private function writeLastActive(int $leadId, string $lastActive): bool
+    {
+        $updated = $this->getEntityManager()->getConnection()->executeStatement(
+            'UPDATE '.MAUTIC_TABLE_PREFIX.'leads SET last_active = ? WHERE id = ? AND (last_active IS NULL OR last_active <> ?)',
+            [$lastActive, $leadId, $lastActive]
+        ) > 0;
+
+        if ($updated) {
+            $this->refreshLoadedLastActive($leadId, $lastActive);
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Gives a contact that is already loaded the stored date, as there is no setter for it.
+     * The date also becomes Doctrine's original value, so the next flush does not see the contact as changed
+     * and does not run its PreUpdate callbacks.
+     */
+    private function refreshLoadedLastActive(int $leadId, string $lastActive): void
+    {
+        $unitOfWork = $this->getEntityManager()->getUnitOfWork();
+        $lead       = $unitOfWork->tryGetById($leadId, Lead::class);
+        if (!$lead instanceof Lead) {
+            return;
+        }
+
+        $stored = $this->getEntityManager()->getConnection()->convertToPHPValue($lastActive, Types::DATETIME_MUTABLE);
+        $this->getClassMetadata()->setFieldValue($lead, 'lastActive', $stored);
+        $unitOfWork->setOriginalEntityProperty(spl_object_id($lead), 'lastActive', $stored);
     }
 
     /**

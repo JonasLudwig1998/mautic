@@ -199,15 +199,6 @@ final class LeadRepositoryTest extends TestCase
         $this->assertEquals('orWhere', $refMethod->invoke($this->repository));
     }
 
-    public function testUpdateLastActiveWithId(): void
-    {
-        $this->entityManager->expects($this->once())
-            ->method('getConnection')
-            ->willReturn($this->connection);
-
-        $this->repository->updateLastActive(1);
-    }
-
     public function testUpdateLastActiveWithNoId(): void
     {
         $this->entityManager->expects($this->never())

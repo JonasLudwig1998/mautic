@@ -1123,9 +1123,6 @@ final class SubmissionModel extends CommonFormModel
         // set the mapped fields
         $this->leadModel->setFieldValues($lead, $data, false, true, true);
 
-        // last active time
-        $lead->setLastActive(new \DateTime());
-
         // Set stage.
         if (!empty($data['stagebyname'])) {
             $stage = $this->stageRepository->findOneBy(['name' => $data['stagebyname']]);
@@ -1172,6 +1169,9 @@ final class SubmissionModel extends CommonFormModel
             $form->getName()
         ));
         $this->leadModel->saveEntity($lead, false);
+
+        // last active time
+        $this->leadRepository->updateLastActive($lead->getId());
 
         if ($trackSubmitter) {
             // Set the current lead which will generate tracking cookies

@@ -40,11 +40,14 @@ final class SegmentFilterWithRelativeTimeFunctionalTest extends MauticMysqlTestC
             $contact = new Lead();
             $contact->setFirstname('fn'.$i);
             $contact->setLastname('ln'.$i);
-            $contact->setLastActive(new \DateTime(sprintf('-%s hours +15 seconds', $i)));
             $contacts[] = $contact;
         }
 
         $contactRepo->saveEntities($contacts);
+
+        foreach ($contacts as $i => $contact) {
+            $contactRepo->overwriteLastActive($contact->getId(), new \DateTime(sprintf('-%s hours +15 seconds', $i + 1)));
+        }
 
         return $contacts;
     }
@@ -79,8 +82,8 @@ final class SegmentFilterWithRelativeTimeFunctionalTest extends MauticMysqlTestC
         $contact     = new Lead();
         $contact->setFirstname('timezone');
         $contact->setLastname('test');
-        $contact->setLastActive(new \DateTime('-30 minutes', new \DateTimeZone('UTC')));
         $contactRepo->saveEntity($contact);
+        $contactRepo->overwriteLastActive($contact->getId(), new \DateTime('-30 minutes', new \DateTimeZone('UTC')));
 
         $segment = $this->saveSegment(1); // filter: last_active >= -1 hour
 

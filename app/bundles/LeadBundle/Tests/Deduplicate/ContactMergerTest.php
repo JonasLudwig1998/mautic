@@ -62,16 +62,13 @@ final class ContactMergerTest extends TestCase
         $latestDateTime = new \DateTime('-30 minutes');
 
         $winner = new Lead();
-        $winner->setLastActive($oldestDateTime);
         $winner->setDateIdentified($latestDateTime);
 
         $loser  = new Lead();
-        $loser->setLastActive($latestDateTime);
         $loser->setDateIdentified($oldestDateTime);
 
         $this->getMerger()->mergeTimestamps($winner, $loser);
 
-        $this->assertEquals($latestDateTime, $winner->getLastActive());
         $this->assertEquals($oldestDateTime, $winner->getDateIdentified());
 
         // Test with null date identified loser

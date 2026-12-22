@@ -23,6 +23,7 @@ use Mautic\LeadBundle\Deduplicate\ContactMerger;
 use Mautic\LeadBundle\Deduplicate\Exception\SameContactException;
 use Mautic\LeadBundle\Entity\DoNotContact;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\DeviceModel;
 use Mautic\LeadBundle\Model\DoNotContact as DoNotContactModel;
 use Mautic\LeadBundle\Model\FieldModel;
@@ -79,6 +80,7 @@ final class LeadApiController extends CommonApiController
         private readonly UserModel $userModel,
         private readonly DeviceModel $deviceModel,
         private readonly NoteModel $noteModel,
+        private readonly LeadRepository $leadRepository,
     ) {
         $this->doNotContactModel = $doNotContactModel;
 
@@ -754,13 +756,6 @@ final class LeadApiController extends CommonApiController
             unset($this->entityRequestParameters['ipAddress']);
         }
 
-        // Check for lastActive date
-        if (isset($this->entityRequestParameters['lastActive'])) {
-            $lastActive = new DateTimeHelper($this->entityRequestParameters['lastActive']);
-            $entity->setLastActive($lastActive->getDateTime());
-            unset($this->entityRequestParameters['lastActive']);
-        }
-
         // Batch DNC settings
         if (!empty($parameters['doNotContact']) && is_array($parameters['doNotContact'])) {
             foreach ($parameters['doNotContact'] as $dnc) {
@@ -807,6 +802,22 @@ final class LeadApiController extends CommonApiController
         $this->setCustomFieldValues($entity, $form, $parameters, $isPostOrPatch);
 
         return null;
+    }
+
+    /**
+     * @param Lead $entity
+     */
+    protected function saveEntity(object $entity, int $statusCode): int
+    {
+        $statusCode = parent::saveEntity($entity, $statusCode);
+
+        // The last active date is not saved with the contact, and an API request is not an activity of the contact
+        if (isset($this->entityRequestParameters['lastActive'])) {
+            $lastActive = new DateTimeHelper($this->entityRequestParameters['lastActive']);
+            $this->leadRepository->overwriteLastActive($entity->getId(), $lastActive->getDateTime());
+        }
+
+        return $statusCode;
     }
 
     /**

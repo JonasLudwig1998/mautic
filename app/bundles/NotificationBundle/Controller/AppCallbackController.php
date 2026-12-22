@@ -44,11 +44,11 @@ final class AppCallbackController extends CommonController
         ];
 
         $contact = $this->leadRepository->findOneBy($matchData);
+        $isNew   = null === $contact;
 
-        if (null === $contact) {
+        if ($isNew) {
             $contact = new Lead();
             $contact->setEmail($requestBody['email']);
-            $contact->setLastActive(new \DateTime());
         }
 
         $pushIdCreated = false;
@@ -69,6 +69,11 @@ final class AppCallbackController extends CommonController
                 $statCreated       = true;
                 $this->notificationModel->createStatEntry($notification, $contact, $stat['source'], $stat['source_id']);
             }
+        }
+
+        // A new contact is saved with the push ID or the stat entry, so its last active date is set afterwards
+        if ($isNew) {
+            $this->leadRepository->updateLastActive($contact->getId());
         }
 
         return new JsonResponse([

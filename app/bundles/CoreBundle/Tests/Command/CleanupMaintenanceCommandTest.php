@@ -9,6 +9,7 @@ use Doctrine\ORM\OptimisticLockException;
 use Mautic\CoreBundle\Test\Attribute\ResetDatabase;
 use Mautic\CoreBundle\Test\MauticMysqlTestCase;
 use Mautic\LeadBundle\Entity\Lead;
+use Mautic\LeadBundle\Entity\LeadRepository;
 use Mautic\LeadBundle\Model\LeadModel;
 
 final class CleanupMaintenanceCommandTest extends MauticMysqlTestCase
@@ -97,7 +98,6 @@ final class CleanupMaintenanceCommandTest extends MauticMysqlTestCase
     protected function createLead(string $lastActive, ?string $identified = null): Lead
     {
         $lead = new Lead();
-        $lead->setLastActive(new \DateTime($lastActive));
 
         if (is_string($identified)) {
             $lead->setDateIdentified(new \DateTime($identified));
@@ -105,6 +105,7 @@ final class CleanupMaintenanceCommandTest extends MauticMysqlTestCase
 
         $this->em->persist($lead);
         $this->em->flush();
+        $this->getService(LeadRepository::class)->overwriteLastActive($lead->getId(), new \DateTime($lastActive));
 
         return $lead;
     }

@@ -70,7 +70,7 @@ final readonly class ContactMerger
     {
         // The winner should keep the most recent last active timestamp of the two
         if ($loser->getLastActive() > $winner->getLastActive()) {
-            $winner->setLastActive($loser->getLastActive());
+            $this->leadRepository->overwriteLastActive($winner->getId(), $loser->getLastActive());
         }
 
         /*

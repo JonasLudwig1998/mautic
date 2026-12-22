@@ -105,7 +105,7 @@ final class ContactTracker
         }
 
         // Set last active
-        $this->trackedContact->setLastActive(new \DateTime());
+        $this->leadRepository->updateLastActive($trackedContact->getId());
 
         // If for whatever reason this contact has not been saved yet, don't generate tracking cookies
         if (!$trackedContact->getId()) {
